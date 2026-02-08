@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NORITZ BSC-196B PREMIUM V6</title>
+<style>
+    :root {
+        --lcd-white: #ffffff;
+        --case-silver: #d1d9e0;
+        --pwr-green: #adff2f;
+    }
+    body { background: #222; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; margin: 0; font-family: sans-serif; }
+    
+    .remote {
+        width: 350px; background: var(--case-silver); border-radius: 20px; padding: 15px;
+        box-shadow: 0 10px 30px rgba(0,0,0,0.7); border: 2px solid #999; position: relative;
+    }
+
+    .nensho-led { position: absolute; left: -10px; top: 90px; width: 8px; height: 50px; background: #333; border-radius: 4px; transition: 0.3s; }
+    .nensho-led.red { background: #ff0000; box-shadow: -2px 0 10px #ff0000; }
+    .nensho-led.blue { background: #0000ff; box-shadow: -2px 0 10px #0000ff; }
+
+    .lcd {
+        background: #222; border: 4px solid #888; border-radius: 10px; height: 180px;
+        margin-bottom: 10px; position: relative; overflow: hidden;
+    }
+    .lcd.on { background: var(--lcd-white); }
+    .lcd-content { padding: 10px; display: none; height: 100%; flex-direction: column; box-sizing: border-box; justify-content: space-between; color: #333; }
+    .lcd.on .lcd-content { display: flex; }
+
+    /* アイコンエリア */
+    .status-icons { position: absolute; top: 8px; left: 8px; font-size: 14px; display: flex; gap: 5px; }
+    .wifi-icon { display: flex; gap: 1px; align-items: flex-end; height: 12px; }
+    .wifi-bar { width: 2px; background: #ccc; }
+    .wifi-bar.active { background: #333; }
+
+    /* タンク (13秒で1メモリ増える仕様) */
+    .tank-area { position: absolute; top: 8px; right: 8px; text-align: right; }
+    .tank-bar { width: 60px; height: 10px; border: 1px solid #333; display: flex; padding: 1px; gap: 1px; }
+    .tank-seg { flex: 1; background: #00bfff; opacity: 0.1; }
+    .tank-seg.active { opacity: 1; }
+
+    /* 温度表示 */
+    .temp-main { display: flex; justify-content: space-around; align-items: center; margin-top: 20px; }
+    .val-big { font-size: 56px; font-weight: 900; line-height: 1; letter-spacing: -3px; }
+    .high-temp { color: red; font-weight: bold; font-size: 12px; visibility: hidden; }
+
+    /* 電源ボタン */
+    .btn-pwr { background: var(--pwr-green); border: 2px solid #9acd32; box-shadow: 0 0 10px var(--pwr-green); font-weight: bold; }
+    .btn-pwr.blink { animation: pwr-blink 0.5s infinite; }
+    @keyframes pwr-blink { 50% { opacity: 0.2; } }
+
+    /* ボタン類 */
+    .btn-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    button { background: #fff; border: 1px solid #ccc; border-radius: 8px; padding: 8px 0; font-size: 11px; cursor: pointer; box-shadow: 0 3px #aaa; font-weight: bold; }
+    button:active { transform: translateY(2px); box-shadow: none; }
+    .btn-auto { background: #ffa500; color: #fff; border: none; }
+    .btn-auto.active { background: #ff4500; }
+
+    /* 下部ツールバー */
+    .extra-tools { margin-top: 15px; display: flex; justify-content: center; gap: 20px; align-items: center; }
+    .tool-btn { width: 50px; height: 50px; border-radius: 50%; background: #fff; display: flex; justify-content: center; align-items: center; font-size: 24px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.3); border: 2px solid #00bfff; }
+</style>
+</head>
+<body>
+
+<div class="remote">
+    <div class="nensho-led blue" id="led"></div>
+    <div style="font-size: 9px; color: #666; font-weight: bold;">BSC-196B V6 - PREMIUM SYSTEM</div>
+
+    <div class="lcd" id="screen">
+        <div id="view-off" style="color:white; text-align:center; padding-top:55px;">
+            <div style="font-size:20px; letter-spacing:4px;">NORITZ</div>
+            <div id="clock-off" style="font-size:24px; margin-top:5px;">12:00</div>
+        </div>
+
+        <div class="lcd-content" id="view-on">
+            <div class="status-icons">
+                <span id="fire-icon" style="visibility:hidden;">🔥</span>
+                <span id="water-icon" style="visibility:hidden;">💧</span>
+                <div class="wifi-icon">
+                    <div class="wifi-bar"></div><div class="wifi-bar"></div><div class="wifi-bar"></div><div class="wifi-bar"></div><div class="wifi-bar"></div>
+                </div>
+            </div>
+
+            <div class="tank-area">
+                <div style="font-size:8px;">タンク <span id="liters">560</span>L</div>
+                <div class="tank-bar" id="tank-ui"></div>
+            </div>
+
+            <div id="main-view">
+                <div class="temp-main">
+                    <div id="box-kt" style="text-align:center;">
+                        <span style="font-size:10px;">給湯</span><br>
+                        <span id="kt-val" class="val-big">42</span><span style="font-size:18px;">℃</span><br>
+                        <span id="high-label" class="high-temp">高温</span>
+                    </div>
+                    <div id="box-ft" style="text-align:center; opacity:0.4;">
+                        <span style="font-size:10px;">ふろ</span><br>
+                        <span id="ft-val" style="font-size:30px; font-weight:bold;">40</span><span style="font-size:14px;">℃</span>
+                    </div>
+                </div>
+                <div style="display:flex; justify-content:space-between; border-top:1px solid #eee; padding-top:5px; font-size:11px;">
+                    <div>ふろ湯量 <span id="fl-val" style="font-weight:bold;">6</span></div>
+                    <div id="status-label" style="font-weight:bold; color:red;">浴室優先</div>
+                    <div id="clock-on" style="font-weight:bold; display:none;">12:00</div>
+                </div>
+            </div>
+
+            <div id="err-view" style="display:none; text-align:center; color:red; padding-top:20px;">
+                <div style="font-size:50px; font-weight:bold;">240</div>
+                <div>追い炊き要件不足</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="btn-grid">
+        <button id="btn-auto" class="btn-auto" onclick="press('auto')">ふろ自動</button>
+        <button onclick="press('yobidashi')">呼び出し</button>
+        <button id="btn-pwr" class="btn-pwr" onclick="press('pwr')">運転 入/切</button>
+        
+        <button id="btn-yusen" onclick="press('yusen')">優先</button>
+        <button onclick="press('mode')">ふろ⇆給湯</button>
+        <button onclick="press('up')">▲ 温度</button>
+        
+        <button onclick="press('clock_set')">時計設定</button>
+        <button onclick="press('talk')">通話</button>
+        <button onclick="press('down')">▼ 温度</button>
+        
+        <button onclick="press('oidaki')">追いだき</button>
+        <button onclick="press('yuryo')">ふろ湯量</button>
+        <button onclick="press('eco')">エコケア</button>
+    </div>
+</div>
+
+<div class="extra-tools">
+    <div style="text-align:center;"><div class="tool-btn" onclick="press('shower')">🚿</div><span style="color:white; font-size:10px;">シャワー</span></div>
+    <div style="text-align:center;"><div class="tool-btn" onclick="press('clock_view')">⌚</div><span style="color:white; font-size:10px;">時刻</span></div>
+</div>
+
+<script>
+    let isPwr = false, isYusen = false, isAuto = false, isClockView = false;
+    let kt = 42, ft = 40, fl = 6, edit = 'kt', liters = 560;
+    let mizuCount = 0, isMizu = false;
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+    function say(t) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(t);
+        u.lang = 'ja-JP'; u.rate = 1.1;
+        window.speechSynthesis.speak(u);
+    }
+
+    function beep(f, d, v=0.05) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.connect(g); g.connect(ctx.destination);
+        o.frequency.value = f; g.gain.setValueAtTime(v, ctx.currentTime);
+        o.start(); o.stop(ctx.currentTime + d);
+    }
+
+    // タンク生成
+    const tankUi = document.getElementById('tank-ui');
+    for(let i=0; i<10; i++) { tankUi.innerHTML += '<div class="tank-seg active"></div>'; }
+
+    function updateTank() {
+        const segs = document.querySelectorAll('.tank-seg');
+        const activeCount = Math.ceil(liters / 56);
+        segs.forEach((s, i) => s.classList.toggle('active', i < activeCount));
+        document.getElementById('liters').innerText = Math.max(0, Math.floor(liters));
+        if(liters <= 0) {
+            say("タンクのお湯がなくなりました。タンク沸き増しを設定しました。");
+            let refill = setInterval(() => {
+                liters += 56; // 1メモリ
+                updateTank();
+                if(liters >= 560) { liters = 560; clearInterval(refill); }
+            }, 13000); // 13秒に1メモリ
+        }
+    }
+
+    function playMelody() {
+        const m = [[392,0.2],[440,0.2],[493,0.2],[523,0.2],[587,0.4],[0,0.1],[587,0.2],[523,0.2],[493,0.2],[440,0.2],[392,0.4]];
+        m.forEach((n, i) => {
+            let t = m.slice(0,i).reduce((a,b)=>a+b[1], 0);
+            if(n[0]>0) setTimeout(() => beep(n[0], n[1], 0.03), t * 1000);
+        });
+    }
+
+    window.press = (type) => {
+        if (ctx.state === 'suspended') ctx.resume();
+        if (type === 'pwr') {
+            isPwr = !isPwr;
+            beep(isPwr ? 880 : 440, 0.1);
+            say(isPwr ? "電源をオンにします" : "電源を切ります");
+            document.getElementById('screen').classList.toggle('on', isPwr);
+            document.getElementById('led').className = isPwr ? 'nensho-led' : 'nensho-led blue';
+            if(!isPwr) { isAuto = false; document.getElementById('btn-auto').classList.remove('active'); }
+            return;
+        }
+        if (!isPwr) return;
+        beep(1000, 0.05);
+
+        switch(type) {
+            case 'up':
+                if(!isYusen) { say("優先ボタンを押してください"); break; }
+                if(edit==='kt') {
+                    if(isMizu) { isMizu = false; kt = 32; mizuCount = 0; }
+                    else if(kt < 60) { kt++; if(kt===60) say("熱いお湯が出ます。給湯温度が60度に変更されました。"); else say(`給湯温度は${kt}度に設定されました`); }
+                } else if(ft < 48) { ft++; say(`ふろ温度は${ft}度に設定されました`); }
+                break;
+            case 'down':
+                if(!isYusen) { say("優先ボタンを押してください"); break; }
+                if(edit==='kt') {
+                    if(kt > 32) { kt--; say(`給湯温度は${kt}度に設定されました`); }
+                    else if(kt === 32) {
+                        mizuCount++;
+                        if(mizuCount >= 3) { isMizu = true; say("低温です。給湯温度は水に設定されました。"); }
+                    }
+                } else if(ft > 32) { ft--; say(`ふろ温度は${ft}度に設定されました`); }
+                break;
+            case 'mode': edit = (edit==='kt'?'ft':'kt'); break;
+            case 'yusen': isYusen = !isYusen; say(isYusen ? "浴室優先です。給湯温度が42度に設定されました。" : "台所優先です。給湯温度が39度に設定されました。"); if(isYusen) kt = 42; else kt = 39; break;
+            case 'auto':
+                isAuto = !isAuto;
+                document.getElementById('btn-auto').classList.toggle('active', isAuto);
+                if(isAuto) {
+                    say("お湯張りをします"); liters -= 150; updateTank();
+                    document.getElementById('fire-icon').style.visibility = 'visible';
+                    document.getElementById('led').className = 'nensho-led red';
+                    setTimeout(() => { playMelody(); setTimeout(() => say("お風呂が沸きました。保温運転を開始します。"), 3000); }, 4000);
+                } else { say("保温運転を中止します。"); document.getElementById('fire-icon').style.visibility = 'hidden'; document.getElementById('led').className = 'nensho-led'; }
+                break;
+            case 'oidaki':
+                if(isAuto) { say("追い炊きをします。"); document.getElementById('led').className = 'nensho-led red'; setTimeout(()=>document.getElementById('led').className = 'nensho-led', 3000); }
+                else { document.getElementById('err-view').style.display='block'; document.getElementById('main-view').style.display='none'; document.getElementById('btn-pwr').classList.add('blink'); say("追い炊き要件を満たしていません。"); }
+                break;
+            case 'yobidashi': beep(1000, 0.5); setTimeout(()=>beep(1000,0.5),600); say("呼び出しています"); break;
+            case 'shower': 
+                if(liters > 0) { liters -= 10; updateTank(); document.getElementById('fire-icon').style.visibility='visible'; setTimeout(()=>document.getElementById('fire-icon').style.visibility='hidden', 2000); }
+                break;
+            case 'clock_view': isClockView = !isClockView; document.getElementById('clock-on').style.display = isClockView ? 'block' : 'none'; document.getElementById('status-label').style.display = isClockView ? 'none' : 'block'; break;
+        }
+        updateUI();
+    };
+
+    function updateUI() {
+        document.getElementById('kt-val').innerText = isMizu ? '--' : kt;
+        document.getElementById('ft-val').innerText = ft;
+        document.getElementById('fl-val').innerText = fl;
+        document.getElementById('high-label').style.visibility = (kt === 60 && !isMizu) ? 'visible' : 'hidden';
+        document.getElementById('water-icon').style.visibility = isMizu ? 'visible' : 'hidden';
+        document.getElementById('box-kt').style.opacity = (edit==='kt'?1:0.4);
+        document.getElementById('box-ft').style.opacity = (edit==='ft'?1:0.4);
+        const d = new Date(); const timeStr = d.getHours() + ":" + d.getMinutes().toString().padStart(2,'0');
+        document.getElementById('clock-off').innerText = timeStr;
+        document.getElementById('clock-on').innerText = timeStr;
+    }
+    setInterval(() => { const bars = document.querySelectorAll('.wifi-bar'); bars.forEach((b,i)=>b.classList.toggle('active', i < Math.floor(Math.random()*6))); }, 500);
+</script>
+</body>
+</html>
